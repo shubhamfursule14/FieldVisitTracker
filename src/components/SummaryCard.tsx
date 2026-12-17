@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Pressable,
@@ -14,6 +14,9 @@ interface SummaryCardProps {
   stats: VisitStats;
   isOnline: boolean;
   isSyncing: boolean;
+  syncProgress?: { current: number; total: number } | null;
+  nextRetryAt?: string | null;
+  autoRetryAttempt?: number;
   lastSyncError: string | null;
   failureRate: number;
   onSyncNow: () => void;
@@ -31,13 +34,41 @@ export function SummaryCard({
   stats,
   isOnline,
   isSyncing,
+  syncProgress = null,
+  nextRetryAt = null,
+  autoRetryAttempt = 0,
   lastSyncError,
   failureRate,
   onSyncNow,
   onChangeFailureRate,
 }: SummaryCardProps) {
   const [showSimulator, setShowSimulator] = useState(false);
+  const [retrySecondsLeft, setRetrySecondsLeft] = useState<number | null>(null);
   const unsyncedCount = stats.pendingCount + stats.failedCount;
+
+  useEffect(() => {
+    if (!nextRetryAt || isSyncing || !isOnline) {
+      setRetrySecondsLeft(null);
+      return;
+    }
+
+    const updateRemaining = () => {
+      const diffMs = new Date(nextRetryAt).getTime() - Date.now();
+      setRetrySecondsLeft(diffMs > 0 ? Math.ceil(diffMs / 1000) : 0);
+    };
+
+    updateRemaining();
+    const interval = setInterval(updateRemaining, 1000);
+    return () => clearInterval(interval);
+  }, [nextRetryAt, isSyncing, isOnline]);
+
+  const syncButtonLabel = isSyncing
+    ? syncProgress && syncProgress.total > 0
+      ? `Syncing ${syncProgress.current}/${syncProgress.total}...`
+      : 'Synchronizing...'
+    : unsyncedCount > 0
+      ? `Sync Now (${unsyncedCount})`
+      : 'Sync Now';
 
   return (
     <View style={styles.card}>
@@ -99,6 +130,11 @@ export function SummaryCard({
       {lastSyncError ? (
         <View style={styles.errorBanner}>
           <Text style={styles.errorBannerText}>{lastSyncError}</Text>
+          {retrySecondsLeft !== null && retrySecondsLeft > 0 ? (
+            <Text style={styles.retryScheduleText}>
+              {`Auto-retry #${autoRetryAttempt} in ${retrySecondsLeft}s`}
+            </Text>
+          ) : null}
         </View>
       ) : null}
 
@@ -116,13 +152,7 @@ export function SummaryCard({
           {isSyncing ? (
             <ActivityIndicator size="small" color={COLORS.textInverse} />
           ) : null}
-          <Text style={styles.syncButtonText}>
-            {isSyncing
-              ? 'Synchronizing...'
-              : unsyncedCount > 0
-                ? `Sync Now (${unsyncedCount})`
-                : 'Sync Now'}
-          </Text>
+          <Text style={styles.syncButtonText}>{syncButtonLabel}</Text>
         </Pressable>
 
         <Pressable
@@ -269,6 +299,12 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: COLORS.offlineText,
     fontWeight: '500',
+  },
+  retryScheduleText: {
+    fontSize: 11,
+    color: COLORS.pendingText,
+    fontWeight: '700',
+    marginTop: 3,
   },
   actionsRow: {
     flexDirection: 'row',

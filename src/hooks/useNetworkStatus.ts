@@ -1,14 +1,11 @@
 import { useEffect, useState } from 'react';
-import NetInfo, { type NetInfoState } from '@react-native-community/netinfo';
+import NetInfo from '@react-native-community/netinfo';
+import { parseNetInfoOnline } from '../services/syncService';
 
 export interface NetworkStatus {
   isOnline: boolean;
   connectionType: string;
   isInitialized: boolean;
-}
-
-function parseOnlineState(state: NetInfoState): boolean {
-  return Boolean(state.isConnected) && state.isInternetReachable !== false;
 }
 
 export function useNetworkStatus(): NetworkStatus {
@@ -27,7 +24,7 @@ export function useNetworkStatus(): NetworkStatus {
           return;
         }
         setStatus({
-          isOnline: parseOnlineState(state),
+          isOnline: parseNetInfoOnline(state),
           connectionType: state.type,
           isInitialized: true,
         });
@@ -48,7 +45,7 @@ export function useNetworkStatus(): NetworkStatus {
         return;
       }
       setStatus({
-        isOnline: parseOnlineState(state),
+        isOnline: parseNetInfoOnline(state),
         connectionType: state.type,
         isInitialized: true,
       });

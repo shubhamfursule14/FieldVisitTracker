@@ -77,6 +77,7 @@ export class StorageService {
    */
   getUnsyncedVisits(): Visit[] {
     return [...this.readRawVisits()]
+      .reverse()
       .filter(visit => visit.syncStatus !== 'synced')
       .sort(
         (a, b) =>
@@ -97,11 +98,14 @@ export class StorageService {
       throw new Error('Shop name is required.');
     }
 
+    const trimmedPhotoUri = input.photoUri?.trim();
+
     const newVisit: Visit = {
       id: generateVisitId(),
       shopName: trimmedShopName,
       outcome: input.outcome,
       notes: (input.notes ?? '').trim(),
+      ...(trimmedPhotoUri ? { photoUri: trimmedPhotoUri } : {}),
       createdAt: new Date().toISOString(),
       syncStatus: 'pending',
       retryCount: 0,
@@ -123,6 +127,7 @@ export class StorageService {
   ): boolean {
     const normalizedName = input.shopName.trim().toLowerCase();
     const normalizedNotes = (input.notes ?? '').trim().toLowerCase();
+    const normalizedPhoto = (input.photoUri ?? '').trim();
 
     return this.readRawVisits().some(visit => {
       const ageMs = nowMs - new Date(visit.createdAt).getTime();
@@ -131,98 +136,99 @@ export class StorageService {
         ageMs <= windowMs &&
         visit.shopName.trim().toLowerCase() === normalizedName &&
         visit.outcome === input.outcome &&
-        visit.notes.trim().toLowerCase() === normalizedNotes
+        visit.notes.trim().toLowerCase() === normalizedNotes &&
+        (visit.photoUri ?? '').trim() === normalizedPhoto
       );
-    });
-  }
+  });
+}
 
-  markVisitSynced(id: string, syncedAt: string = new Date().toISOString()): Visit | undefined {
-    const visits = this.readRawVisits();
-    let updatedVisit: Visit | undefined;
+markVisitSynced(id: string, syncedAt: string = new Date().toISOString()): Visit | undefined {
+  const visits = this.readRawVisits();
+  let updatedVisit: Visit | undefined;
 
-    const nextVisits = visits.map(visit => {
-      if (visit.id !== id) {
-        return visit;
-      }
-      updatedVisit = {
-        ...visit,
-        syncStatus: 'synced',
-        syncedAt,
-        lastError: undefined,
-      };
-      return updatedVisit;
-    });
-
-    if (updatedVisit) {
-      this.writeVisits(nextVisits);
+  const nextVisits = visits.map(visit => {
+    if (visit.id !== id) {
+      return visit;
     }
-    return updatedVisit;
-  }
-
-  markVisitFailed(id: string, errorMessage: string): Visit | undefined {
-    const visits = this.readRawVisits();
-    let updatedVisit: Visit | undefined;
-
-    const nextVisits = visits.map(visit => {
-      if (visit.id !== id) {
-        return visit;
-      }
-      updatedVisit = {
-        ...visit,
-        syncStatus: 'failed',
-        lastError: errorMessage,
-        retryCount: visit.retryCount + 1,
-      };
-      return updatedVisit;
-    });
-
-    if (updatedVisit) {
-      this.writeVisits(nextVisits);
-    }
-    return updatedVisit;
-  }
-
-  markVisitPending(id: string): Visit | undefined {
-    const visits = this.readRawVisits();
-    let updatedVisit: Visit | undefined;
-
-    const nextVisits = visits.map(visit => {
-      if (visit.id !== id) {
-        return visit;
-      }
-      updatedVisit = {
-        ...visit,
-        syncStatus: 'pending',
-        lastError: undefined,
-      };
-      return updatedVisit;
-    });
-
-    if (updatedVisit) {
-      this.writeVisits(nextVisits);
-    }
-    return updatedVisit;
-  }
-
-  getStats(referenceDate: Date = new Date()): VisitStats {
-    const allVisits = this.readRawVisits();
-    const todayVisits = allVisits.filter(visit =>
-      isSameLocalDay(visit.createdAt, referenceDate),
-    );
-
-    return {
-      totalToday: todayVisits.length,
-      pendingCount: allVisits.filter(v => v.syncStatus === 'pending').length,
-      failedCount: allVisits.filter(v => v.syncStatus === 'failed').length,
-      syncedTodayCount: todayVisits.filter(v => v.syncStatus === 'synced')
-        .length,
+    updatedVisit = {
+      ...visit,
+      syncStatus: 'synced',
+      syncedAt,
+      lastError: undefined,
     };
-  }
+    return updatedVisit;
+  });
 
-  clearAll(): void {
-    this.storage.remove(VISITS_STORAGE_KEY);
-    this.notify();
+  if (updatedVisit) {
+    this.writeVisits(nextVisits);
   }
+  return updatedVisit;
+}
+
+markVisitFailed(id: string, errorMessage: string): Visit | undefined {
+  const visits = this.readRawVisits();
+  let updatedVisit: Visit | undefined;
+
+  const nextVisits = visits.map(visit => {
+    if (visit.id !== id) {
+      return visit;
+    }
+    updatedVisit = {
+      ...visit,
+      syncStatus: 'failed',
+      lastError: errorMessage,
+      retryCount: visit.retryCount + 1,
+    };
+    return updatedVisit;
+  });
+
+  if (updatedVisit) {
+    this.writeVisits(nextVisits);
+  }
+  return updatedVisit;
+}
+
+markVisitPending(id: string): Visit | undefined {
+  const visits = this.readRawVisits();
+  let updatedVisit: Visit | undefined;
+
+  const nextVisits = visits.map(visit => {
+    if (visit.id !== id) {
+      return visit;
+    }
+    updatedVisit = {
+      ...visit,
+      syncStatus: 'pending',
+      lastError: undefined,
+    };
+    return updatedVisit;
+  });
+
+  if (updatedVisit) {
+    this.writeVisits(nextVisits);
+  }
+  return updatedVisit;
+}
+
+getStats(referenceDate: Date = new Date()): VisitStats {
+  const allVisits = this.readRawVisits();
+  const todayVisits = allVisits.filter(visit =>
+    isSameLocalDay(visit.createdAt, referenceDate),
+  );
+
+  return {
+    totalToday: todayVisits.length,
+    pendingCount: allVisits.filter(v => v.syncStatus === 'pending').length,
+    failedCount: allVisits.filter(v => v.syncStatus === 'failed').length,
+    syncedTodayCount: todayVisits.filter(v => v.syncStatus === 'synced')
+      .length,
+  };
+}
+
+clearAll(): void {
+  this.storage.remove(VISITS_STORAGE_KEY);
+  this.notify();
+}
 }
 
 function isValidVisitRecord(value: unknown): value is Visit {
@@ -235,6 +241,8 @@ function isValidVisitRecord(value: unknown): value is Visit {
     typeof candidate.shopName === 'string' &&
     typeof candidate.outcome === 'string' &&
     typeof candidate.notes === 'string' &&
+    (candidate.photoUri === undefined ||
+      typeof candidate.photoUri === 'string') &&
     typeof candidate.createdAt === 'string' &&
     (candidate.syncStatus === 'pending' ||
       candidate.syncStatus === 'synced' ||

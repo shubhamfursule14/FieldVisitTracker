@@ -4,7 +4,6 @@ import React, {
   useContext,
   useEffect,
   useMemo,
-  useRef,
   useState,
 } from 'react';
 import { AppState, type AppStateStatus } from 'react-native';
@@ -57,8 +56,6 @@ export function VisitsProvider({ children }: { children: React.ReactNode }) {
     mockVisitApi.getFailureProbability(),
   );
 
-  const wasOnlineRef = useRef<boolean>(false);
-
   const refresh = useCallback(() => {
     setTodayVisits(storageService.getTodayVisits());
     setStats(storageService.getStats());
@@ -70,6 +67,7 @@ export function VisitsProvider({ children }: { children: React.ReactNode }) {
     return () => {
       unsubscribeStorage();
       unsubscribeSync();
+      syncService.dispose();
     };
   }, [refresh]);
 
@@ -79,12 +77,7 @@ export function VisitsProvider({ children }: { children: React.ReactNode }) {
       return;
     }
 
-    const transitionedOnline = !wasOnlineRef.current && isOnline;
-    wasOnlineRef.current = isOnline;
-
-    if (transitionedOnline && storageService.getUnsyncedVisits().length > 0) {
-      syncService.syncAllPending().catch(() => {});
-    }
+    syncService.handleConnectivityChange(isOnline);
   }, [isOnline, isInitialized]);
 
   // Re-check pending visits whenever the app returns to the foreground

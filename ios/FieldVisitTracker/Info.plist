@@ -36,6 +36,10 @@
 	</dict>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string></string>
+	<key>NSCameraUsageDescription</key>
+	<string>FieldVisitTracker uses the camera to capture shop front photos when logging a field visit.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>FieldVisitTracker accesses your photo library so you can attach a shop front photo to a field visit.</string>
 	<key>RCTNewArchEnabled</key>
 	<true/>
 	<key>UIApplicationSceneManifest</key>

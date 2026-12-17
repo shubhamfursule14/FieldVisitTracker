@@ -18,6 +18,7 @@ export interface Visit {
   shopName: string;
   outcome: VisitOutcome;
   notes: string;
+  photoUri?: string;
   createdAt: string;
   syncStatus: SyncStatus;
   syncedAt?: string;
@@ -29,6 +30,7 @@ export interface CreateVisitInput {
   shopName: string;
   outcome: VisitOutcome;
   notes?: string;
+  photoUri?: string;
 }
 
 /**
@@ -39,6 +41,7 @@ export interface VisitSyncPayload {
   shopName: string;
   outcome: VisitOutcome;
   notes: string;
+  photoUri?: string;
   createdAt: string;
   syncStatus: SyncStatus;
 }

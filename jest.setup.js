@@ -1,5 +1,10 @@
 /* eslint-env jest */
 
+jest.mock('react-native-image-picker', () => ({
+  launchCamera: jest.fn(async () => ({ didCancel: true })),
+  launchImageLibrary: jest.fn(async () => ({ didCancel: true })),
+}));
+
 jest.mock(
   '@react-native-community/netinfo',
   () => require('@react-native-community/netinfo/jest/netinfo-mock.js'),

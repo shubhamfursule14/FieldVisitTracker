@@ -11,8 +11,10 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
+import { ShopPhotoPicker } from '../components/ShopPhotoPicker';
 import { useVisits } from '../hooks/useVisits';
 import type { RootStackParamList } from '../navigation/types';
+import { photoService, type PhotoSelectionResult } from '../services/photoService';
 import { COLORS } from '../theme/colors';
 import { VISIT_OUTCOMES, type VisitOutcome } from '../types/Visit';
 
@@ -25,6 +27,10 @@ export function LogVisitScreen({ navigation }: Props) {
   const [shopName, setShopName] = useState('');
   const [outcome, setOutcome] = useState<VisitOutcome>('Successful');
   const [notes, setNotes] = useState('');
+  const [photoUri, setPhotoUri] = useState<string | undefined>(undefined);
+  const [isPickingPhoto, setIsPickingPhoto] = useState(false);
+  const [photoError, setPhotoError] = useState<string | null>(null);
+  const [canOpenPhotoSettings, setCanOpenPhotoSettings] = useState(false);
   const [shopError, setShopError] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
@@ -53,6 +59,65 @@ export function LogVisitScreen({ navigation }: Props) {
     setSuccessMessage(null);
   }, []);
 
+  const pickPhotoFromSource = useCallback(
+    async (source: 'camera' | 'gallery') => {
+      if (isPickingPhoto || isSubmitting) {
+        return;
+      }
+
+      setIsPickingPhoto(true);
+      setPhotoError(null);
+      setCanOpenPhotoSettings(false);
+      setFormError(null);
+      setSuccessMessage(null);
+
+      try {
+        const result: PhotoSelectionResult =
+          source === 'camera'
+            ? await photoService.captureShopPhoto()
+            : await photoService.selectShopPhotoFromGallery();
+
+        if (result.status === 'success') {
+          const previousUri = photoUri;
+          setPhotoUri(result.uri);
+          if (previousUri && previousUri !== result.uri) {
+            photoService.removePersistedPhoto(previousUri).catch(() => {});
+          }
+        } else if (result.status === 'permission_denied') {
+          setPhotoError(result.message);
+          setCanOpenPhotoSettings(result.canOpenSettings);
+        } else if (result.status === 'error') {
+          setPhotoError(result.message);
+        }
+      } finally {
+        setIsPickingPhoto(false);
+      }
+    },
+    [isPickingPhoto, isSubmitting, photoUri],
+  );
+
+  const handleTakePhoto = useCallback(() => {
+    pickPhotoFromSource('camera');
+  }, [pickPhotoFromSource]);
+
+  const handleChooseFromGallery = useCallback(() => {
+    pickPhotoFromSource('gallery');
+  }, [pickPhotoFromSource]);
+
+  const handleRemovePhoto = useCallback(() => {
+    const previousUri = photoUri;
+    setPhotoUri(undefined);
+    setPhotoError(null);
+    setCanOpenPhotoSettings(false);
+    if (previousUri) {
+      photoService.removePersistedPhoto(previousUri).catch(() => {});
+    }
+  }, [photoUri]);
+
+  const handleOpenSettings = useCallback(() => {
+    photoService.openAppSettings();
+  }, []);
+
   const handleSave = useCallback(() => {
     if (submittingLockRef.current) {
       return;
@@ -69,6 +134,7 @@ export function LogVisitScreen({ navigation }: Props) {
       shopName: trimmedShopName,
       outcome,
       notes: notes.trim(),
+      ...(photoUri ? { photoUri } : {}),
     };
 
     if (checkDuplicateSubmission(input)) {
@@ -89,6 +155,9 @@ export function LogVisitScreen({ navigation }: Props) {
       setShopName('');
       setOutcome('Successful');
       setNotes('');
+      setPhotoUri(undefined);
+      setPhotoError(null);
+      setCanOpenPhotoSettings(false);
       setSuccessMessage(
         willAutoSync
           ? `Saved "${visit.shopName}" locally (Pending). Syncing in background...`
@@ -102,7 +171,7 @@ export function LogVisitScreen({ navigation }: Props) {
       submittingLockRef.current = false;
       setIsSubmitting(false);
     }
-  }, [checkDuplicateSubmission, logVisit, notes, outcome, shopName]);
+  }, [checkDuplicateSubmission, logVisit, notes, outcome, photoUri, shopName]);
 
   return (
     <KeyboardAvoidingView
@@ -223,6 +292,21 @@ export function LogVisitScreen({ navigation }: Props) {
             maxLength={500}
             editable={!isSubmitting}
             accessibilityLabel="Visit Notes"
+          />
+
+          <Text style={[styles.label, styles.sectionSpacing]}>
+            Shop Front Photo <Text style={styles.optional}>(optional)</Text>
+          </Text>
+          <ShopPhotoPicker
+            photoUri={photoUri}
+            disabled={isSubmitting}
+            isLoading={isPickingPhoto}
+            errorMessage={photoError}
+            canOpenSettings={canOpenPhotoSettings}
+            onTakePhoto={handleTakePhoto}
+            onChooseFromGallery={handleChooseFromGallery}
+            onRemovePhoto={handleRemovePhoto}
+            onOpenSettings={handleOpenSettings}
           />
         </View>
 

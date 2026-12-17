@@ -112,4 +112,68 @@ describe('StorageService (Offline-First Persistence)', () => {
     expect(service.getAllVisits()).toHaveLength(2);
     expect(service.getVisitById(todayVisit.id)?.syncStatus).toBe('failed');
   });
+
+  it('persists visits with and without shop photo URIs across app restarts', () => {
+    const persistentStore = createInMemoryStorage();
+    const beforeRestart = new StorageService(persistentStore);
+
+    const withoutPhoto = beforeRestart.createVisit({
+      shopName: 'Corner Bakery',
+      outcome: 'Successful',
+      notes: 'No photo attached',
+    });
+
+    const withPhoto = beforeRestart.createVisit({
+      shopName: 'Fresh Mart',
+      outcome: 'Follow-up Required',
+      notes: 'Shop front signage photo',
+      photoUri: '  file:///data/user/0/com.fieldvisittracker/files/shop_photos/shop_photo_1.jpg  ',
+    });
+
+    expect(withoutPhoto.photoUri).toBeUndefined();
+    expect(withPhoto.photoUri).toBe(
+      'file:///data/user/0/com.fieldvisittracker/files/shop_photos/shop_photo_1.jpg',
+    );
+
+    // Simulate closing and reopening the app backed by the same persisted storage
+    const afterRestart = new StorageService(persistentStore);
+    const loadedWithoutPhoto = afterRestart.getVisitById(withoutPhoto.id);
+    const loadedWithPhoto = afterRestart.getVisitById(withPhoto.id);
+
+    expect(loadedWithoutPhoto?.photoUri).toBeUndefined();
+    expect(loadedWithPhoto?.photoUri).toBe(
+      'file:///data/user/0/com.fieldvisittracker/files/shop_photos/shop_photo_1.jpg',
+    );
+    expect(afterRestart.getTodayVisits()).toHaveLength(2);
+  });
+
+  it('differentiates recent duplicate checks when photo attachment changes', () => {
+    const storage = createInMemoryStorage();
+    const service = new StorageService(storage);
+
+    service.createVisit({
+      shopName: 'Apex Hardware',
+      outcome: 'Successful',
+      notes: 'Delivered catalog',
+      photoUri: 'file:///photos/a.jpg',
+    });
+
+    expect(
+      service.hasRecentDuplicate({
+        shopName: 'Apex Hardware',
+        outcome: 'Successful',
+        notes: 'Delivered catalog',
+        photoUri: 'file:///photos/a.jpg',
+      }),
+    ).toBe(true);
+
+    expect(
+      service.hasRecentDuplicate({
+        shopName: 'Apex Hardware',
+        outcome: 'Successful',
+        notes: 'Delivered catalog',
+        photoUri: 'file:///photos/b.jpg',
+      }),
+    ).toBe(false);
+  });
 });

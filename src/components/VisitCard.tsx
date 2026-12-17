@@ -1,6 +1,7 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
+  Image,
   Pressable,
   StyleSheet,
   Text,
@@ -24,6 +25,18 @@ export function VisitCard({
   onRetry,
 }: VisitCardProps) {
   const isFailed = visit.syncStatus === 'failed';
+  const [photoLoadError, setPhotoLoadError] = useState(false);
+
+  useEffect(() => {
+    setPhotoLoadError(false);
+  }, [visit.photoUri]);
+
+  const errorSummary =
+    visit.lastError ?? 'Synchronization failed. Saved locally.';
+  const errorWithAttempts =
+    visit.retryCount > 1
+      ? `${errorSummary} (Attempt ${visit.retryCount})`
+      : errorSummary;
 
   return (
     <View style={styles.card}>
@@ -47,10 +60,30 @@ export function VisitCard({
         <Text style={styles.emptyNotes}>No visit notes added.</Text>
       )}
 
+      {visit.photoUri ? (
+        <View style={styles.photoContainer}>
+          {photoLoadError ? (
+            <View style={styles.photoFallback}>
+              <Text style={styles.photoFallbackText}>
+                Shop photo unavailable on device
+              </Text>
+            </View>
+          ) : (
+            <Image
+              source={{ uri: visit.photoUri }}
+              style={styles.shopPhoto}
+              resizeMode="cover"
+              onError={() => setPhotoLoadError(true)}
+              accessibilityLabel={`Shop front photo for ${visit.shopName}`}
+            />
+          )}
+        </View>
+      ) : null}
+
       {isFailed ? (
         <View style={styles.failedFooter}>
           <Text style={styles.errorText} numberOfLines={2}>
-            {visit.lastError ?? 'Synchronization failed. Saved locally.'}
+            {errorWithAttempts}
           </Text>
           <Pressable
             onPress={() => onRetry(visit.id)}
@@ -122,6 +155,29 @@ const styles = StyleSheet.create({
   },
   emptyNotes: {
     fontSize: 13,
+    color: COLORS.textMuted,
+    fontStyle: 'italic',
+  },
+  photoContainer: {
+    marginTop: 10,
+    borderRadius: 10,
+    overflow: 'hidden',
+    borderWidth: 1,
+    borderColor: COLORS.border,
+  },
+  shopPhoto: {
+    width: '100%',
+    height: 152,
+    backgroundColor: COLORS.surfaceMuted,
+  },
+  photoFallback: {
+    paddingVertical: 14,
+    paddingHorizontal: 12,
+    backgroundColor: COLORS.surfaceMuted,
+    alignItems: 'center',
+  },
+  photoFallbackText: {
+    fontSize: 12,
     color: COLORS.textMuted,
     fontStyle: 'italic',
   },

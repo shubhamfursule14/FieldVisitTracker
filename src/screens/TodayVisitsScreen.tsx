@@ -19,6 +19,39 @@ import type { Visit } from '../types/Visit';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'TodayVisits'>;
 
+type FeedbackTone = 'success' | 'info' | 'warning' | 'error';
+
+interface FeedbackState {
+  message: string;
+  tone: FeedbackTone;
+}
+
+const FEEDBACK_STYLES: Record<
+  FeedbackTone,
+  { bg: string; border: string; text: string }
+> = {
+  success: {
+    bg: COLORS.syncedBg,
+    border: COLORS.syncedBorder,
+    text: COLORS.syncedText,
+  },
+  info: {
+    bg: COLORS.primarySoft,
+    border: COLORS.primaryBorder,
+    text: COLORS.primary,
+  },
+  warning: {
+    bg: COLORS.offlineBg,
+    border: COLORS.offlineBorder,
+    text: COLORS.offlineText,
+  },
+  error: {
+    bg: COLORS.failedBg,
+    border: COLORS.failedBorder,
+    text: COLORS.failedText,
+  },
+};
+
 export function TodayVisitsScreen({ navigation }: Props) {
   const insets = useSafeAreaInsets();
   const {
@@ -34,46 +67,57 @@ export function TodayVisitsScreen({ navigation }: Props) {
   } = useVisits();
 
   const [refreshing, setRefreshing] = useState(false);
-  const [feedbackMessage, setFeedbackMessage] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<FeedbackState | null>(null);
 
   const navigateToLogVisit = useCallback(() => {
     navigation.navigate('LogVisit');
   }, [navigation]);
 
   const handleSyncNow = useCallback(async () => {
-    setFeedbackMessage(null);
+    setFeedback(null);
     const result = await syncNow();
 
     if (result.alreadyRunning) {
       return;
     }
     if (result.skippedOffline) {
-      setFeedbackMessage('Offline: visits remain safely stored locally.');
+      setFeedback({
+        message: 'Offline: visits remain safely stored locally.',
+        tone: 'warning',
+      });
       return;
     }
     if (result.attempted === 0) {
-      setFeedbackMessage('All visits are already synced.');
+      setFeedback({
+        message: 'All visits are already synced.',
+        tone: 'info',
+      });
       return;
     }
     if (result.failed === 0) {
-      setFeedbackMessage(
-        `Synced ${result.synced} ${result.synced === 1 ? 'visit' : 'visits'}.`,
-      );
+      setFeedback({
+        message: `Synced ${result.synced} ${result.synced === 1 ? 'visit' : 'visits'}.`,
+        tone: 'success',
+      });
       return;
     }
-    setFeedbackMessage(
-      `Synced ${result.synced}, failed ${result.failed}. Tap Retry on failed cards.`,
-    );
+    setFeedback({
+      message: `Synced ${result.synced}, failed ${result.failed}. Retrying with backoff or tap Retry.`,
+      tone: 'error',
+    });
   }, [syncNow]);
 
   const handleRetryVisit = useCallback(
     async (visitId: string) => {
-      setFeedbackMessage(null);
+      setFeedback(null);
       const ok = await retryVisit(visitId);
-      setFeedbackMessage(
+      setFeedback(
         ok
-          ? 'Visit synced successfully.'
-          : 'Retry failed. Visit remains saved locally.',
+          ? { message: 'Visit synced successfully.', tone: 'success' }
+          : {
+              message: 'Retry failed. Visit remains saved locally.',
+              tone: 'error',
+            },
       );
     },
     [retryVisit],
@@ -124,14 +168,30 @@ export function TodayVisitsScreen({ navigation }: Props) {
               stats={stats}
               isOnline={isOnline}
               isSyncing={syncState.isSyncing}
+              syncProgress={syncState.syncProgress}
+              nextRetryAt={syncState.nextRetryAt}
+              autoRetryAttempt={syncState.autoRetryAttempt}
               lastSyncError={syncState.lastSyncError}
               failureRate={failureRate}
               onSyncNow={handleSyncNow}
               onChangeFailureRate={setFailureRate}
             />
-            {feedbackMessage ? (
-              <View style={styles.feedbackBanner}>
-                <Text style={styles.feedbackText}>{feedbackMessage}</Text>
+            {feedback ? (
+              <View
+                style={[
+                  styles.feedbackBanner,
+                  {
+                    backgroundColor: FEEDBACK_STYLES[feedback.tone].bg,
+                    borderColor: FEEDBACK_STYLES[feedback.tone].border,
+                  },
+                ]}>
+                <Text
+                  style={[
+                    styles.feedbackText,
+                    { color: FEEDBACK_STYLES[feedback.tone].text },
+                  ]}>
+                  {feedback.message}
+                </Text>
               </View>
             ) : null}
             {todayVisits.length > 0 ? (
